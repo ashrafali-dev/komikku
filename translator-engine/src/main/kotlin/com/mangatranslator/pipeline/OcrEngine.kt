@@ -157,12 +157,11 @@ class PpOcrEngine(
         val tensor = OnnxTensor.createTensor(
             env, FloatBuffer.wrap(chw), longArrayOf(1, 3, h.toLong(), w.toLong())
         )
-        val prob: Array<Array<FloatArray>>
-        try {
+        val prob: Array<Array<FloatArray>> = try {
             sessions.withSession(ModelStore.LINE_DET) { session ->
                 session.run(mapOf("x" to tensor)).use { result ->
                     @Suppress("UNCHECKED_CAST")
-                    prob = (result[0].value as Array<Array<Array<FloatArray>>>)[0]
+                    (result[0].value as Array<Array<Array<FloatArray>>>)[0]
                 }
             }
         } finally {
@@ -201,11 +200,10 @@ class PpOcrEngine(
         val tensor = OnnxTensor.createTensor(
             env, FloatBuffer.wrap(chw), longArrayOf(1, 3, targetH.toLong(), targetW.toLong())
         )
-        val logits: Array<FloatArray>
-        try {
+        val logits: Array<FloatArray> = try {
             session.run(mapOf("x" to tensor)).use { result ->
                 @Suppress("UNCHECKED_CAST")
-                logits = (result[0].value as Array<Array<FloatArray>>)[0]
+                (result[0].value as Array<Array<FloatArray>>)[0]
             }
         } finally {
             tensor.close()
