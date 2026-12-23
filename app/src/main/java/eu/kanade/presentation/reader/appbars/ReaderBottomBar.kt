@@ -1,13 +1,17 @@
 package eu.kanade.presentation.reader.appbars
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -16,12 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.collections.immutable.ImmutableSet
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -37,6 +43,10 @@ fun ReaderBottomBar(
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
+    // KMK -->
+    onClickTranslate: () -> Unit,
+    onLongClickTranslate: () -> Unit,
+    // KMK <--
     // SY -->
     currentReadingMode: ReadingMode,
     dualPageSplitEnabled: Boolean,
@@ -178,6 +188,27 @@ fun ReaderBottomBar(
                 )
             }
         }
+
+        // KMK -->
+        // Click translates the current page in place; long-press cycles the
+        // chatbot pane (Closed -> Half -> Full). IconButton has no
+        // long-press, so this is a combinedClickable Box of the same size.
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .combinedClickable(
+                    onClick = onClickTranslate,
+                    onLongClick = onLongClickTranslate,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Translate,
+                contentDescription = stringResource(KMR.strings.action_translate),
+                tint = iconColor,
+            )
+        }
+        // KMK <--
 
         IconButton(onClick = onClickSettings) {
             Icon(

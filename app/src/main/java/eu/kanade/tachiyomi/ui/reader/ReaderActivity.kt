@@ -20,8 +20,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.LAYER_TYPE_HARDWARE
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -99,6 +101,12 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translator.EngineAdapter
+import eu.kanade.tachiyomi.ui.reader.translator.PaneMode
+import eu.kanade.tachiyomi.ui.reader.translator.ReaderTranslatorController
+import eu.kanade.tachiyomi.ui.reader.translator.TranslatorEngineProvider
+import eu.kanade.tachiyomi.ui.reader.translator.TranslatorPane
+import eu.kanade.tachiyomi.ui.reader.translator.TranslatorProgressChip
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
@@ -179,6 +187,15 @@ class ReaderActivity : BaseActivity() {
     lateinit var binding: ReaderActivityBinding
 
     val viewModel by viewModels<ReaderViewModel>()
+
+    // KMK -->
+    /** Chatbot translator (pane + Ahead queue); created in onCreate. */
+    private lateinit var translator: ReaderTranslatorController
+
+    /** Last root height the translator split was applied for. */
+    private var translatorRootHeight = 0
+    // KMK <--
+
     private var assistUrl: String? = null
 
     // SY -->
@@ -226,6 +243,40 @@ class ReaderActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
 
         binding = ReaderActivityBinding.inflate(layoutInflater)
+
+        // KMK -->
+        // Engine adapter is process-lifetime (ONNX sessions stay loaded
+        // across reader open/close); the controller is per-activity.
+        if (TranslatorEngineProvider.engine == null) {
+            TranslatorEngineProvider.engine = EngineAdapter(applicationContext)
+        }
+        translator = ReaderTranslatorController(this, lifecycleScope) { mode ->
+            setTranslatorSplit(mode)
+        }
+        // Re-apply the split when the window height changes (rotation,
+        // keyboard with adjustResize) so Half stays half.
+        binding.root.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val height = bottom - top
+            if (height != oldBottom - oldTop && height != translatorRootHeight) {
+                translatorRootHeight = height
+                setTranslatorSplit(translator.state.value.paneMode)
+            }
+        }
+        // Back shrinks/closes the pane first; only then leaves the reader.
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!translator.onBackPressed()) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            },
+        )
+        // KMK <--
+
         setContentView(binding.root)
         binding.setComposeOverlay()
 
@@ -350,6 +401,21 @@ class ReaderActivity : BaseActivity() {
                 ContentOverlay(state = state)
 
                 AppBars(state = state)
+
+                // KMK -->
+                // Always composed (Closed = height 0) so the chatbot
+                // WebView is never detached; resizing only re-measures it.
+                TranslatorPane(
+                    controller = translator,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                TranslatorProgressChip(
+                    controller = translator,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding(),
+                )
+                // KMK <--
             }
 
             // KMK -->
@@ -522,11 +588,43 @@ class ReaderActivity : BaseActivity() {
      */
     override fun onDestroy() {
         super.onDestroy()
+        // KMK -->
+        if (::translator.isInitialized) {
+            translator.destroy()
+        }
+        // KMK <--
         viewModel.state.value.viewer?.destroy()
         config = null
         menuToggleToast?.cancel()
         readingModeToast?.cancel()
     }
+
+    // KMK -->
+    /**
+     * Real split for the translator pane: Half/Full shrink the viewer to the
+     * top half so the page is not covered by the pane (Full keeps the viewer
+     * at half underneath instead of 0-height, avoiding relayout/scroll loss).
+     * Closed restores MATCH_PARENT. No animation.
+     */
+    private fun setTranslatorSplit(mode: PaneMode) {
+        if (!::binding.isInitialized) return
+        val total = binding.root.height
+        if (total == 0) {
+            binding.root.post { setTranslatorSplit(mode) }
+            return
+        }
+        translatorRootHeight = total
+        val target = when (mode) {
+            PaneMode.Closed -> ViewGroup.LayoutParams.MATCH_PARENT
+            PaneMode.Half, PaneMode.Full -> total / 2
+        }
+        if (binding.viewerContainer.layoutParams.height != target) {
+            binding.viewerContainer.layoutParams =
+                binding.viewerContainer.layoutParams.apply { height = target }
+            binding.viewerContainer.requestLayout()
+        }
+    }
+    // KMK <--
 
     override fun onPause() {
         lifecycleScope.launchNonCancellable {
@@ -723,6 +821,10 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
             onClickSettings = viewModel::openSettingsDialog,
+            // KMK -->
+            onClickTranslate = translator::onTranslateButton,
+            onLongClickTranslate = translator::cyclePaneMode,
+            // KMK <--
             // SY -->
             isExhToolsVisible = state.ehUtilsVisible,
             onSetExhUtilsVisibility = viewModel::showEhUtils,
@@ -1176,6 +1278,9 @@ class ReaderActivity : BaseActivity() {
         }
         // SY <--
         viewModel.onPageSelected(page, /* SY --> */ currentPageText, hasExtraPage /* SY <-- */)
+        // KMK -->
+        translator.onPageSelected(page, hasExtraPage)
+        // KMK <--
     }
 
     /**

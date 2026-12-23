@@ -28,7 +28,8 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.komikku"
+        // Fork identity: distinct from upstream Komikku so both can be installed side by side
+        applicationId = "app.komikku.translator"
 
         versionCode = 82
         versionName = "1.14.2"
@@ -37,7 +38,10 @@ android {
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")
         buildConfigField("String", "BUILD_TIME", "\"${getBuildTime(useLatestCommitTime = false)}\"")
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
-        buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
+        // Fork: upstream update checker permanently disabled, even if CI passes -Penable-updater.
+        // Upstream releases would overwrite this fork, so never re-enable without pointing
+        // AppUpdateChecker at the fork's own repository first.
+        buildConfigField("boolean", "UPDATER_ENABLED", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -201,6 +205,9 @@ dependencies {
     implementation(projects.presentationCore)
     implementation(projects.presentationWidget)
     implementation(projects.telemetry)
+    // KMK -->
+    implementation(projects.translatorEngine)
+    // KMK <--
 
     // Compose
     implementation(libs.androidx.activity.compose)

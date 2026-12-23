@@ -80,6 +80,10 @@ fun ReaderAppBars(
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
+    // KMK -->
+    onClickTranslate: () -> Unit,
+    onLongClickTranslate: () -> Unit,
+    // KMK <--
     // SY -->
     isExhToolsVisible: Boolean,
     onSetExhUtilsVisibility: (Boolean) -> Unit,
@@ -280,6 +284,10 @@ fun ReaderAppBars(
                     cropEnabled = cropEnabled,
                     onClickCropBorder = onClickCropBorder,
                     onClickSettings = onClickSettings,
+                    // KMK -->
+                    onClickTranslate = onClickTranslate,
+                    onLongClickTranslate = onLongClickTranslate,
+                    // KMK <--
                     // SY -->
                     enabledButtons = enabledButtons,
                     currentReadingMode = currentReadingMode,
